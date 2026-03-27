@@ -1,0 +1,72 @@
+{
+  "expo": {
+    "name": "LastButton",
+    "slug": "Frontend",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/iconos/appstore.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/iconos/appstore.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "icon": "./assets/iconos/appstore.png",
+      "infoPlist": {
+        "GADApplicationIdentifier": "ca-app-pub-2998281942732349~6560956024",
+        "SKAdNetworkItems": [
+          {
+            "SKAdNetworkIdentifier": "cstr6suwn9.skadnetwork"
+          }
+        ]
+      }
+    },
+    "android": {
+      "icon": "./assets/iconos/playstore.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/iconos/adaptive-foreground.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": false,
+      "predictiveBackGestureEnabled": false,
+      "package": "com.manuglezg.lastbutton",
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID"
+      ],
+      "blockedPermissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/iconos/appstore.png"
+    },
+    "plugins": [
+      "expo-notifications",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-2998281942732349~6560956024",
+          "iosAppId": "ca-app-pub-2998281942732349~6560956024"
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "project": "last-button",
+          "organization": "gleria-studio"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a3829f6c-ce71-4db0-acc9-402fa6e0e689"
+      }
+    },
+    "owner": "manuglezg"
+  }
+}
