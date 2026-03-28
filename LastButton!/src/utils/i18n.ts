@@ -168,6 +168,10 @@ export type TranslationKeys = {
     item_extra_life_desc: string;
     item_shield_name: string;
     item_shield_desc: string;
+    item_gamble_name: string;
+    item_gamble_desc: string;
+    item_dare_name: string;
+    item_dare_desc: string;
     item_freeze_percentage_name: string;
     item_freeze_percentage_desc: string;
     item_safety_retention_name: string;
@@ -336,6 +340,10 @@ const en: TranslationKeys = {
     item_extra_life_desc: '+1 Life per Game. If you explode, you can use a life to keep your score and reset safety to 100%.',
     item_shield_name: 'SHIELD',
     item_shield_desc: '+1 Shield per Game. Used automatically. If the button explodes, the shield breaks and you continue without losing score.',
+    item_gamble_name: 'CARD DRAW',
+    item_gamble_desc: 'Per Game. Draw a random card and gamble your safety: +10%, +20%, +30%, +50% safety — or -10%, or instant explosion. High risk, high reward.',
+    item_dare_name: 'DARE',
+    item_dare_desc: 'Per Game. Stop the bar to set a safety %, stop the multiplier to set a reward (×1–6). Accept the deal and press once: if you survive, your count jumps by the multiplier.',
     item_freeze_percentage_name: 'ICE BLOCK',
     item_freeze_percentage_desc: '+1 Ice Block per Game. Guarantees that your next press is 100% safe and your safety percentage will not drop.',
     item_safety_retention_name: 'SAFETY RETENTION',
@@ -496,6 +504,10 @@ const es: TranslationKeys = {
     item_extra_life_desc: '+1 Vida por partida. Si explota el botón, puedes usar una vida para mantener tu puntuación y reiniciar la seguridad al 100%.',
     item_shield_name: 'ESCUDO',
     item_shield_desc: '+1 Escudo por partida. Se usa automáticamente. Si el botón explota, el escudo se rompe y continúas sin perder puntuación.',
+    item_gamble_name: 'CARTA ALEATORIA',
+    item_gamble_desc: 'Por partida. Saca una carta y arriesga tu seguridad: +10%, +20%, +30%, +50% — o -10%, o explosión instantánea. Alto riesgo, alta recompensa.',
+    item_dare_name: 'APUESTA',
+    item_dare_desc: 'Por partida. Para la barra para fijar un % de seguridad y el multiplicador para fijar la recompensa (×1–6). Acepta el trato y pulsa una vez: si sobrevives, tu contador sube por el multiplicador.',
     item_freeze_percentage_name: 'BLOQUE DE HIELO',
     item_freeze_percentage_desc: '+1 Bloque de hielo por partida. Garantiza que tu siguiente pulsación sea 100% segura y el porcentaje de seguridad no baja.',
     item_safety_retention_name: 'RETENCIÓN DE SEGURIDAD',
@@ -656,6 +668,10 @@ const de: TranslationKeys = {
     item_extra_life_desc: '+1 Leben pro Spiel. Wenn du explodierst, kannst du ein Leben verwenden, um deinen Score zu behalten und die Sicherheit auf 100% zurückzusetzen.',
     item_shield_name: 'SCHILD',
     item_shield_desc: '+1 Schild pro Spiel. Wird automatisch verwendet. Wenn der Knopf explodiert, bricht der Schild und du spielst weiter ohne Punktverlust.',
+    item_gamble_name: 'KARTENZUG',
+    item_gamble_desc: 'Pro Spiel. Ziehe eine Karte und riskiere deine Sicherheit: +10%, +20%, +30%, +50% — oder -10% oder Sofortexplosion. Hohes Risiko, hohe Belohnung.',
+    item_dare_name: 'WETTE',
+    item_dare_desc: 'Pro Spiel. Stoppe den Balken für einen Sicherheits-% und den Multiplikator für die Belohnung (×1–6). Nimm den Deal an und drücke einmal: überlebst du, springt dein Zähler um den Multiplikator.',
     item_freeze_percentage_name: 'EISBLOCK',
     item_freeze_percentage_desc: '+1 Eisblock pro Spiel. Garantiert, dass dein nächster Druck 100% sicher ist und dein Sicherheitsprozentsatz nicht sinkt.',
     item_safety_retention_name: 'SICHERHEITSERHALT',
@@ -816,6 +832,10 @@ const fr: TranslationKeys = {
     item_extra_life_desc: '+1 Vie par partie. Si vous explosez, vous pouvez utiliser une vie pour conserver votre score et réinitialiser la sécurité à 100%.',
     item_shield_name: 'BOUCLIER',
     item_shield_desc: '+1 Bouclier par partie. Utilisé automatiquement. Si le bouton explose, le bouclier se brise et vous continuez sans perdre de score.',
+    item_gamble_name: 'TIRAGE DE CARTE',
+    item_gamble_desc: 'Par partie. Tirez une carte et risquez votre sécurité : +10%, +20%, +30%, +50% — ou -10%, ou explosion instantanée. Risque élevé, récompense élevée.',
+    item_dare_name: 'DÉFI',
+    item_dare_desc: 'Par partie. Arrêtez la barre pour fixer un % de sécurité et le multiplicateur pour la récompense (×1–6). Acceptez le défi et appuyez une fois : si vous survivez, votre compteur bondit du multiplicateur.',
     item_freeze_percentage_name: 'BLOC DE GLACE',
     item_freeze_percentage_desc: '+1 Bloc de glace par partie. Garantit que votre prochain appui est sûr à 100% et que votre pourcentage de sécurité ne baisse pas.',
     item_safety_retention_name: 'RÉTENTION DE SÉCURITÉ',
@@ -976,6 +996,10 @@ const zh: TranslationKeys = {
     item_extra_life_desc: '每局+1条命。若按钮爆炸，可用一条命保留分数并将安全度重置为100%。',
     item_shield_name: '盾牌',
     item_shield_desc: '每局+1个盾牌。自动使用。若按钮爆炸，盾牌破碎，分数不会丢失。',
+    item_gamble_name: '抽牌',
+    item_gamble_desc: '每局一次。抽一张牌赌安全度：+10%、+20%、+30%、+50%，或-10%，或直接爆炸。高风险，高回报。',
+    item_dare_name: '赌注',
+    item_dare_desc: '每局一次。停下进度条设定安全度%，停下倍数设定奖励（×1–6）。接受交易后按一次：若存活，计数器直接跳升该倍数。',
     item_freeze_percentage_name: '冰块',
     item_freeze_percentage_desc: '每局+1个冰块。保证下一次按压100%安全，安全百分比不会下降。',
     item_safety_retention_name: '安全保留',

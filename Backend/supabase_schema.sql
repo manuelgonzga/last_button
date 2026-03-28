@@ -116,8 +116,6 @@ DECLARE
     i INTEGER;
     j INTEGER;
     bot_name TEXT;
-    name_len INTEGER;
-    max_presses INTEGER;
     midnight_utc TIMESTAMPTZ;
     temp TEXT;
     name_pool TEXT[] := ARRAY[
@@ -215,22 +213,14 @@ BEGIN
         END LOOP;
         used_names := array_append(used_names, bot_name);
 
-        name_len := length(bot_name);
-
-        -- Press formula based on username length
-        IF name_len <= 6 THEN
-            max_presses := name_len * 3;
-        ELSE
-            max_presses := name_len * 2;
-        END IF;
-
         INSERT INTO bot_players (username, current_presses, target_presses, activate_at)
         VALUES (
             bot_name,
             0,
-            GREATEST(1, floor(random() * max_presses + 1)::int),
-            -- Random activation between 00:00 UTC (01:00 CET) and 20:00 UTC (21:00 CET)
-            midnight_utc + (interval '1 second' * floor(random() * 72000)::int)
+            GREATEST(1, floor(random() * 25 + 1)::int),
+            -- Random activation between 11:00 UTC (reset, 12:00 CET) and 08:00 UTC next day (3h before next reset)
+            -- Window: 21 hours = 75600 seconds
+            midnight_utc + interval '11 hours' + (interval '1 second' * floor(random() * 75600)::int)
         );
     END LOOP;
 END;
@@ -484,7 +474,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- ===================================
 -- pg_cron: Schedule midnight reward (Spain time)
 -- Make sure pg_cron extension is enabled first!
--- 23:00 UTC = 00:00 CET (Spain winter time)
+-- 11:00 UTC = 12:00 CET (Spain winter time)
 -- ===================================
 -- ENABLE EXTENSION FIRST (run in Supabase Dashboard > Database > Extensions)
 -- CREATE EXTENSION IF NOT EXISTS pg_cron;

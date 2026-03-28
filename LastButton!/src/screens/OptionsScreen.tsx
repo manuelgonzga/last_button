@@ -237,7 +237,7 @@ export default function OptionsScreen() {
                 <View style={styles.card}>
                     <View style={styles.fieldRow}>
                         <Text style={styles.fieldLabel}>{t('settings_version')}</Text>
-                        <Text style={styles.fieldValueStatic}>2.1.0</Text>
+                        <Text style={styles.fieldValueStatic}>3.0.0</Text>
                     </View>
                     <View style={styles.fieldDivider} />
                     <TouchableOpacity style={styles.fieldRow} onPress={() => setIsAppsModalVisible(true)}>

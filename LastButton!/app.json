@@ -20,6 +20,9 @@
         "SKAdNetworkItems": [
           {
             "SKAdNetworkIdentifier": "cstr6suwn9.skadnetwork"
+          },
+          {
+            "SKAdNetworkIdentifier": "cstr6suwn9.skadnetwork"
           }
         ]
       }
@@ -34,9 +37,12 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.manuglezg.lastbutton",
       "permissions": [
+        "com.google.android.gms.permission.AD_ID",
         "com.google.android.gms.permission.AD_ID"
       ],
       "blockedPermissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM",
         "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.USE_EXACT_ALARM"
       ]
@@ -67,6 +73,12 @@
         "projectId": "a3829f6c-ce71-4db0-acc9-402fa6e0e689"
       }
     },
-    "owner": "manuglezg"
+    "owner": "manuglezg",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a3829f6c-ce71-4db0-acc9-402fa6e0e689"
+    }
   }
 }

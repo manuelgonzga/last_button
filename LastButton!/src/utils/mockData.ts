@@ -3,7 +3,7 @@
  */
 
 export interface ShopItem {
-    id: 'extra_life' | 'shield' | 'freeze_percentage' | 'safety_retention' | 'double_press' | 'luck_start';
+    id: 'extra_life' | 'shield' | 'freeze_percentage' | 'safety_retention' | 'double_press' | 'luck_start' | 'gamble' | 'dare';
     name: string;
     description: string;
     basePrice: number;
@@ -27,12 +27,22 @@ export const SHOP_ITEMS: ShopItem[] = [
     {
         id: 'shield',
         name: 'SHIELD',
-        description: '+1 Shield per Game. Used automatically. If the button explodes, the shield breaks and you continue without losing score.',
+        description: 'Permanent Upgrade. Gives a passive chance to survive an explosion: 10% / 20% / 30% depending on level.',
         basePrice: 210,
         priceMultiplier: 1.5, // (210, 315, 472...)
-        category: 'PER GAME',
+        category: 'UPGRADE',
         iconName: 'shield',
         iconColor: '#4A90E2', // Blue
+    },
+    {
+        id: 'gamble',
+        name: 'CARD DRAW',
+        description: 'Per Game. Draw a random card: +5%, +10%, +20%, +30% safety, -10% safety, or instant explosion. Safety is capped at 100%. Only usable below 100% safety.',
+        basePrice: 130,
+        priceMultiplier: 1.4,
+        category: 'PER GAME',
+        iconName: 'layers',
+        iconColor: '#FF6B9D',
     },
     {
         id: 'freeze_percentage',
@@ -73,6 +83,16 @@ export const SHOP_ITEMS: ShopItem[] = [
         category: 'UPGRADE',
         iconName: 'star',
         iconColor: '#F5A623', // Orange
+    },
+    {
+        id: 'dare',
+        name: 'DARE',
+        description: 'Per Game. Stop the bar and the multiplier, then choose whether to accept the deal: complete those presses at that safety %. Consumed on accept.',
+        basePrice: 200,
+        priceMultiplier: 1.5,
+        category: 'PER GAME',
+        iconName: 'activity',
+        iconColor: '#FF4500',
     },
 ];
 

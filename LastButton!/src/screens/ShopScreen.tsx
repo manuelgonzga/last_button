@@ -83,11 +83,13 @@ export default function ShopScreen() {
     // Map mock data IDs to DB columns
     const dbColumnMap: Record<string, string> = {
         'extra_life': 'max_item_lives',
-        'shield': 'max_item_shields',
+        'shield': 'upgrade_shield',
+        'gamble': 'max_item_gamble',
         'freeze_percentage': 'max_item_freezes',
         'safety_retention': 'upgrade_safety_retention',
         'double_press': 'upgrade_double_press',
         'luck_start': 'upgrade_luck_start',
+        'dare': 'max_item_dare',
     };
 
     // Refresh balance and inventory every time the screen is focused
@@ -98,7 +100,7 @@ export default function ShopScreen() {
                 if (user) {
                     const { data } = await supabase
                         .from('profiles')
-                        .select('total_coins, max_item_lives, max_item_shields, max_item_freezes, upgrade_safety_retention, upgrade_double_press, upgrade_luck_start')
+                        .select('total_coins, max_item_lives, upgrade_shield, max_item_freezes, max_item_gamble, upgrade_safety_retention, upgrade_double_press, upgrade_luck_start, max_item_dare')
                         .eq('id', user.id)
                         .single();
 
@@ -108,11 +110,13 @@ export default function ShopScreen() {
 
                         setInventory({
                             'extra_life': data.max_item_lives || 0,
-                            'shield': data.max_item_shields || 0,
+                            'shield': data.upgrade_shield || 0,
+                            'gamble': data.max_item_gamble || 0,
                             'freeze_percentage': data.max_item_freezes || 0,
                             'safety_retention': data.upgrade_safety_retention || 0,
                             'double_press': data.upgrade_double_press || 0,
                             'luck_start': data.upgrade_luck_start || 0,
+                            'dare': data.max_item_dare || 0,
                         });
                     }
                 }
@@ -167,8 +171,9 @@ export default function ShopScreen() {
                     updatePayload.item_lives = newLevel;
                     updatePayload.is_exploded = false;
                 }
-                if (item.id === 'shield') updatePayload.item_shields = newLevel;
                 if (item.id === 'freeze_percentage') updatePayload.item_freezes = newLevel;
+                if (item.id === 'gamble') updatePayload.item_gamble = newLevel;
+                if (item.id === 'dare') updatePayload.item_dare = newLevel;
 
                 await supabase.from('profiles').update(updatePayload).eq('id', user.id);
 

@@ -6,6 +6,7 @@ import {
     TouchableOpacity,
     Dimensions,
     Animated,
+    Easing,
     Share,
     Modal,
     ScrollView,
@@ -51,12 +52,29 @@ const SPARKLE_SYMBOLS = ['✦', '✧', '★', '✦', '✧', '★', '✦', '✧']
 const STAR_SYMBOLS = ['✦', '✧', '★', '✦', '✧', '★', '✦', '✧'];
 const SNOWFLAKE_SYMBOLS = ['❄', '❆', '✧', '❄', '❆', '✧', '❄', '❆'];
 const LIGHTNING_SYMBOLS = ['⚡', '⚡', '✦', '⚡', '⚡', '✦', '⚡', '⚡'];
+const FIRE_SYMBOLS = ['◆', '●', '▲', '◆', '●', '▲', '◆', '●'];
+const FIRE_COLORS = ['#FF4500', '#FF6B00', '#FFD700', '#FF1A00', '#FF8C00', '#FFB300', '#FF4500', '#FF6B00'];
 
 const NUM_EMBERS = 12;
 const NUM_LIFE_SPARKLES = 10;
 const NUM_CRIT_PARTICLES = 8;
 const NUM_FROST_PARTICLES = 8;
 const NUM_RET_PARTICLES = 6;
+
+const CARD_W = 80;
+const CARD_H = 115;
+const GAMBLE_CARDS = [
+    { label: 'BOOM',  sub: 'EXPLOSION', effect: 'bomb' as const, accent: '#E53935', iconName: 'zap' as const },
+    { label: '-10%',  sub: 'SAFETY',    effect: -10,             accent: '#FF7043', iconName: 'trending-down' as const },
+    { label: '+5%',   sub: 'SAFETY',    effect: 5,               accent: '#80CBC4', iconName: 'trending-up' as const },
+    { label: '+10%',  sub: 'SAFETY',    effect: 10,              accent: '#66BB6A', iconName: 'trending-up' as const },
+    { label: '+20%',  sub: 'SAFETY',    effect: 20,              accent: '#42A5F5', iconName: 'trending-up' as const },
+    { label: '+30%',  sub: 'SAFETY',    effect: 30,              accent: '#FFD700', iconName: 'star' as const },
+] as const;
+const CARD_SLOT_POSITIONS = [
+    { x: -95, y: -70 }, { x: 0, y: -70 }, { x: 95, y: -70 },
+    { x: -95, y:  60 }, { x: 0, y:  60 }, { x: 95, y:  60 },
+];
 
 export default function GameScreen() {
     const { t, tf } = useLanguage();
@@ -89,13 +107,16 @@ export default function GameScreen() {
     const [inventory, setInventory] = useState({
         item_lives: 0,
         max_item_lives: 2,
-        item_shields: 0,
-        max_item_shields: 0,
+        upgrade_shield: 0,
         item_freezes: 0,
         max_item_freezes: 0,
+        item_gamble: 0,
+        max_item_gamble: 0,
         upgrade_safety_retention: 0,
         upgrade_double_press: 0,
         upgrade_luck_start: 0,
+        item_dare: 0,
+        max_item_dare: 0,
     });
 
     // Fetch leaderboard from Supabase
@@ -216,7 +237,7 @@ export default function GameScreen() {
     const loadFromSupabase = useCallback(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        const { data } = await supabase.from('profiles').select('total_coins, personal_best, username, current_presses, current_safety, item_lives, max_item_lives, item_shields, max_item_shields, item_freezes, max_item_freezes, upgrade_safety_retention, upgrade_double_press, upgrade_luck_start, last_ad_watch_time, is_exploded').eq('id', user.id).single();
+        const { data } = await supabase.from('profiles').select('total_coins, personal_best, username, current_presses, current_safety, item_lives, max_item_lives, upgrade_shield, item_freezes, max_item_freezes, item_gamble, max_item_gamble, upgrade_safety_retention, upgrade_double_press, upgrade_luck_start, last_ad_watch_time, is_exploded, item_dare, max_item_dare').eq('id', user.id).single();
         if (data) {
             setMyUsername(data.username || '');
             setTotalCoins(data.total_coins);
@@ -230,13 +251,16 @@ export default function GameScreen() {
             setInventory({
                 item_lives: data.item_lives || 0,
                 max_item_lives: data.max_item_lives || 2,
-                item_shields: data.item_shields || 0,
-                max_item_shields: data.max_item_shields || 0,
+                upgrade_shield: data.upgrade_shield || 0,
                 item_freezes: data.item_freezes || 0,
                 max_item_freezes: data.max_item_freezes || 0,
+                item_gamble: data.item_gamble || 0,
+                max_item_gamble: data.max_item_gamble || 0,
                 upgrade_safety_retention: data.upgrade_safety_retention || 0,
                 upgrade_double_press: data.upgrade_double_press || 0,
                 upgrade_luck_start: data.upgrade_luck_start || 0,
+                item_dare: data.item_dare || 0,
+                max_item_dare: data.max_item_dare || 0,
             });
             setPersonalBest(prev => {
                 const best = Math.max(prev, data.personal_best ?? 0);
@@ -452,23 +476,39 @@ export default function GameScreen() {
         Array.from({ length: NUM_SPARKLES }, (_, i) => (i / NUM_SPARKLES) * 360 + (Math.random() * 30 - 15))
     ).current;
 
+    // Extra fire particles (dare only)
+    const NUM_FIRE_EXTRA = 24;
+    const fireExtraAnims = useRef(
+        Array.from({ length: NUM_FIRE_EXTRA }, () => new Animated.Value(0))
+    ).current;
+    const fireExtraAngles = useRef(
+        Array.from({ length: NUM_FIRE_EXTRA }, (_, i) => (i / NUM_FIRE_EXTRA) * 360)
+    ).current;
+
     // State to determine which sparkle type to render on next click
     const [useStarSparkles, setUseStarSparkles] = useState(false);
+    const [useDareSparkles, setUseDareSparkles] = useState(false);
 
-    const triggerSparkles = useCallback((isProtectedByLuckStart: boolean) => {
-        setUseStarSparkles(isProtectedByLuckStart);
+    const triggerSparkles = useCallback((isProtectedByLuckStart: boolean, isDare = false) => {
+        setUseDareSparkles(isDare);
+        setUseStarSparkles(!isDare && isProtectedByLuckStart);
         sparkleAngles.forEach((_, i) => {
             sparkleAngles[i] = (i / NUM_SPARKLES) * 360 + (Math.random() * 40 - 20);
         });
         sparkleAnims.forEach((anim) => {
             anim.setValue(0);
-            Animated.timing(anim, {
-                toValue: 1,
-                duration: 900,
-                useNativeDriver: true,
-            }).start();
+            Animated.timing(anim, { toValue: 1, duration: isDare ? 600 : 900, useNativeDriver: true }).start();
         });
-    }, [sparkleAnims, sparkleAngles]);
+        if (isDare) {
+            fireExtraAngles.forEach((_, i) => {
+                fireExtraAngles[i] = (i / NUM_FIRE_EXTRA) * 360 + (Math.random() * 40 - 20);
+            });
+            fireExtraAnims.forEach((anim) => {
+                anim.setValue(0);
+                Animated.timing(anim, { toValue: 1, duration: 650, useNativeDriver: true }).start();
+            });
+        }
+    }, [sparkleAnims, sparkleAngles, fireExtraAnims, fireExtraAngles]);
 
     // === EXPLOSION FX ===
     // Screen shake
@@ -620,6 +660,51 @@ export default function GameScreen() {
     // Animated effect for the shield dome breaking over the button
     const shieldBreakAnim = useRef(new Animated.Value(0)).current;
     const [isShieldBreaking, setIsShieldBreaking] = useState(false);
+    const [isShatterActive, setIsShatterActive] = useState(false);
+    const [isDomeVisible, setIsDomeVisible] = useState(false);
+    // Pre-computed explosion outcome: set on pressIn, consumed on press
+    const pendingWillExplode = useRef(false);
+    const pendingShieldSave = useRef(false);
+
+    // Dare refs
+    const dareActiveRef = useRef(false);
+    const dareBarFinalRef = useRef(50);
+    const dareMultiFinalRef = useRef(1);
+    const dareBarDirectionRef = useRef(1);
+    const dareBarCurrentRef = useRef(0);
+    const dareMultiCurrentRef = useRef(1);
+    const dareBarIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const dareMultiIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // Inferno flame animation refs
+    const NUM_FLAMES = 12;
+    const flameAnims = useRef(Array.from({ length: NUM_FLAMES }, () => new Animated.Value(0))).current;
+    const flameAngles = useRef(Array.from({ length: NUM_FLAMES }, (_, i) => (i / NUM_FLAMES) * 360)).current;
+    const flameLoops = useRef<Animated.CompositeAnimation[]>([]);
+
+    // Dare states
+    const [dareVisible, setDareVisible] = useState(false);
+    const [darePhase, setDarePhase] = useState<'spinning' | 'slowing' | 'offer'>('spinning');
+    const [dareBarDisplay, setDareBarDisplay] = useState(0);
+    const [dareMultiDisplay, setDareMultiDisplay] = useState(1);
+    const [dareBarLocked, setDareBarLocked] = useState(0);
+    const [dareMultiLocked, setDareMultiLocked] = useState(1);
+    const [dareActive, setDareActive] = useState(false);
+
+    // Gamble card draw
+    const [gambleVisible, setGambleVisible] = useState(false);
+    const [gamblePhase, setGamblePhase] = useState<'dealing' | 'flipping' | 'shuffling' | 'choosing' | 'revealing' | 'done'>('dealing');
+    const [gambleResultIdx, setGambleResultIdx] = useState(-1);
+    const [gambleFlipped, setGambleFlipped] = useState(false);
+    const [gambleInitiallyFaceUp, setGambleInitiallyFaceUp] = useState(true);
+    const [gambleUserPickIdx, setGambleUserPickIdx] = useState(-1);
+    const gambleCardX    = useRef(CARD_SLOT_POSITIONS.map(s => new Animated.Value(s.x))).current;
+    const gambleCardY    = useRef(CARD_SLOT_POSITIONS.map(s => new Animated.Value(s.y + 500))).current;
+    const gambleCardOpacity   = useRef(Array.from({ length: 6 }, () => new Animated.Value(0))).current;
+    const gambleCardScale     = useRef(Array.from({ length: 6 }, () => new Animated.Value(1))).current;
+    const gambleCardFlipScaleX = useRef(Array.from({ length: 6 }, () => new Animated.Value(1))).current;
+    const gambleMaxToastAnim = useRef(new Animated.Value(0)).current;
+    const gambleMaxToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Animated effect for the ice breaking
     const iceBreakAnim = useRef(new Animated.Value(0)).current;
@@ -637,29 +722,50 @@ export default function GameScreen() {
     const retAnim = useRef(new Animated.Value(0)).current;
 
     const handlePress = useCallback(() => {
-        let shieldUsed = false;
-
         setGameState(prev => {
             if (prev.exploded) return prev;
 
             const isFrozen = freezeActiveClicks > 0;
             const isProtected = isFrozen;
 
-            const currentExplosionRisk = 100 - prev.safetyProb;
-            const willExplode = !isProtected && Math.random() < currentExplosionRisk / 100;
-
-            if (willExplode && inventory.item_shields <= 0) {
+            // Use pre-calculated values from handlePressIn (so dome appeared at the right moment)
+            const willExplode = !isProtected && pendingWillExplode.current;
+            const shieldSaves = pendingShieldSave.current;
+            pendingWillExplode.current = false;
+            pendingShieldSave.current = false;
+            if (willExplode && !shieldSaves) {
                 // True explosion
                 triggerExplosion();
                 return { ...prev, count: 0, exploded: true };
             } else {
-                // Either successful press OR saved by shield
-                if (willExplode && inventory.item_shields > 0) {
-                    shieldUsed = true;
-                }
-
                 // Calculate normal drop
                 let newSafety = prev.safetyProb;
+
+                // Dare mode: one press at dare safety, count multiplied by dareMultiFinalRef
+                if (dareActiveRef.current) {
+                    triggerSparkles(prev.safetyProb > 100, true);
+                    dareActiveRef.current = false;
+                    setDareActive(false);
+                    if (!isProtected) {
+                        const randomDropFactor = 0.01 + Math.random() * 0.09;
+                        newSafety = Math.round(prev.safetyProb - prev.safetyProb * randomDropFactor);
+                    }
+                    // White flash
+                    flashAnim.setValue(1);
+                    Animated.timing(flashAnim, { toValue: 0, duration: 400, useNativeDriver: true }).start();
+                    // Second wave of fire after short delay
+                    setTimeout(() => {
+                        fireExtraAngles.forEach((_, i) => {
+                            fireExtraAngles[i] = (i / NUM_FIRE_EXTRA) * 360 + (Math.random() * 40 - 20) + 12;
+                        });
+                        fireExtraAnims.forEach(anim => {
+                            anim.setValue(0);
+                            Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }).start();
+                        });
+                    }, 140);
+                    return { count: prev.count + dareMultiFinalRef.current, safetyProb: newSafety, exploded: false };
+                }
+
                 if (!isProtected) {
                     // Safety Retention calculation
                     const retainChance = inventory.upgrade_safety_retention * 0.06; // 6% per level
@@ -705,8 +811,8 @@ export default function GameScreen() {
                     }
                 }
 
-                // Critical Hit calculation
-                const critChance = inventory.upgrade_double_press * 0.06; // 6% per level
+                // Critical Hit calculation — disabled during dare
+                const critChance = dareActiveRef.current ? 0 : inventory.upgrade_double_press * 0.06;
                 const isCritical = Math.random() < critChance;
 
                 triggerSparkles(prev.safetyProb > 100);
@@ -834,82 +940,12 @@ export default function GameScreen() {
             }
         }
 
-        if (shieldUsed) {
-            // Deduct shield locally
-            const newShields = inventory.item_shields - 1;
-            setInventory(prev => ({ ...prev, item_shields: newShields }));
+        // Shield shatter animation is triggered in handlePressOut
 
-            // Deduct shield in DB
-            supabase.auth.getUser().then(({ data: { user } }) => {
-                if (user) {
-                    supabase.from('profiles').update({ item_shields: newShields }).eq('id', user.id).then();
-                }
-            });
-
-            // Shield animation — Electric Shatter
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-            setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 80);
-
-            // Mini screen shake
-            shakeAnim.setValue(0);
-            Animated.sequence([
-                Animated.timing(shakeAnim, { toValue: 0.5, duration: 30, useNativeDriver: true }),
-                Animated.timing(shakeAnim, { toValue: -0.5, duration: 30, useNativeDriver: true }),
-                Animated.timing(shakeAnim, { toValue: 0.3, duration: 25, useNativeDriver: true }),
-                Animated.timing(shakeAnim, { toValue: -0.2, duration: 25, useNativeDriver: true }),
-                Animated.timing(shakeAnim, { toValue: 0, duration: 20, useNativeDriver: true }),
-            ]).start();
-
-            // Side icon animation
-            Animated.sequence([
-                Animated.timing(shieldAnim, {
-                    toValue: 1,
-                    duration: 150,
-                    useNativeDriver: false,
-                }),
-                Animated.timing(shieldAnim, {
-                    toValue: 0,
-                    duration: 400,
-                    useNativeDriver: false,
-                })
-            ]).start();
-
-            // "SHIELD!" text overlay
-            setShowShieldText(true);
-            shieldTextAnim.setValue(0);
-            Animated.sequence([
-                Animated.timing(shieldTextAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
-                Animated.timing(shieldTextAnim, { toValue: 2, duration: 500, useNativeDriver: true })
-            ]).start(() => setShowShieldText(false));
-
-            // Electric shatter: 10 high-speed shards flying outwards
-            setIsShieldBreaking(true);
-
-            shardAnims.forEach(anim => anim.setValue(0));
-            Animated.stagger(15, shardAnims.map(anim =>
-                Animated.timing(anim, {
-                    toValue: 1,
-                    duration: 700 + Math.random() * 500,
-                    useNativeDriver: true,
-                })
-            )).start(() => {
-                setIsShieldBreaking(false);
-            });
-
-            // Electric flash ring — triple pulse
-            shieldBreakAnim.setValue(0);
-            Animated.sequence([
-                Animated.timing(shieldBreakAnim, { toValue: 0.5, duration: 40, useNativeDriver: true }),
-                Animated.timing(shieldBreakAnim, { toValue: 0.2, duration: 40, useNativeDriver: true }),
-                Animated.timing(shieldBreakAnim, { toValue: 1, duration: 40, useNativeDriver: true }),
-                Animated.timing(shieldBreakAnim, { toValue: 2, duration: 350, useNativeDriver: true })
-            ]).start();
-        }
-
-    }, [triggerSparkles, triggerExplosion, inventory.item_shields, shieldAnim, shieldBreakAnim, shardAnims, freezeActiveClicks, iceBreakAnim, iceShardAnims]);
+    }, [triggerSparkles, triggerExplosion, inventory.upgrade_shield, shieldAnim, shieldBreakAnim, shardAnims, freezeActiveClicks, iceBreakAnim, iceShardAnims]);
 
     const handleUseFreeze = useCallback(() => {
-        if (inventory.item_freezes > 0 && freezeActiveClicks === 0 && !gameState.exploded) {
+        if (inventory.item_freezes > 0 && freezeActiveClicks === 0 && !gameState.exploded && !dareActive) {
             // Deduct freeze locally
             const newFreezes = inventory.item_freezes - 1;
             setInventory(prev => ({ ...prev, item_freezes: newFreezes }));
@@ -927,21 +963,320 @@ export default function GameScreen() {
             // Give a haptic feedback
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
-    }, [inventory.item_freezes, freezeActiveClicks, gameState.exploded]);
+    }, [inventory.item_freezes, freezeActiveClicks, gameState.exploded, dareActive]);
+
+    const showGambleMaxToast = useCallback(() => {
+        if (gambleMaxToastTimer.current) clearTimeout(gambleMaxToastTimer.current);
+        gambleMaxToastAnim.setValue(0);
+        Animated.timing(gambleMaxToastAnim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+        gambleMaxToastTimer.current = setTimeout(() => {
+            Animated.timing(gambleMaxToastAnim, { toValue: 0, duration: 400, useNativeDriver: true }).start();
+        }, 1400);
+    }, [gambleMaxToastAnim]);
+
+    const handleGamble = useCallback(() => {
+        if (inventory.item_gamble <= 0 || gambleVisible || gameState.exploded || dareActive) return;
+        if (gameState.safetyProb >= 100) {
+            showGambleMaxToast();
+            return;
+        }
+
+        const newCount = inventory.item_gamble - 1;
+        setInventory(prev => ({ ...prev, item_gamble: newCount }));
+        supabase.auth.getUser().then(({ data: { user } }) => {
+            if (user) supabase.from('profiles').update({ item_gamble: newCount }).eq('id', user.id).then();
+        });
+
+        const resultIdx = Math.floor(Math.random() * 6);
+        setGambleResultIdx(resultIdx);
+        setGambleFlipped(false);
+        setGambleInitiallyFaceUp(true);
+        setGambleUserPickIdx(-1);
+        setGamblePhase('dealing');
+
+        // Reset card animations
+        CARD_SLOT_POSITIONS.forEach((slot, i) => {
+            gambleCardX[i].setValue(slot.x);
+            gambleCardY[i].setValue(slot.y + 500);
+            gambleCardOpacity[i].setValue(0);
+            gambleCardScale[i].setValue(1);
+            gambleCardFlipScaleX[i].setValue(1);
+        });
+
+        setGambleVisible(true);
+
+        // Phase 1 — Deal face-UP so player sees all cards (staggered spring)
+        Animated.stagger(90, Array.from({ length: 6 }, (_, i) =>
+            Animated.parallel([
+                Animated.timing(gambleCardOpacity[i], { toValue: 1, duration: 200, useNativeDriver: true }),
+                Animated.spring(gambleCardY[i], { toValue: CARD_SLOT_POSITIONS[i].y, tension: 80, friction: 9, useNativeDriver: true }),
+            ])
+        )).start(() => {
+            // Pause so player can read the cards
+            setTimeout(() => {
+                setGamblePhase('flipping');
+
+                // Phase 2 — Flip all cards face-DOWN (staggered)
+                const flipDownAnims = Array.from({ length: 6 }, (_, i) =>
+                    Animated.sequence([
+                        Animated.timing(gambleCardFlipScaleX[i], { toValue: 0, duration: 140, easing: Easing.in(Easing.ease), useNativeDriver: true }),
+                        Animated.timing(gambleCardFlipScaleX[i], { toValue: 1, duration: 140, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+                    ])
+                );
+
+                // Track when we hit midpoint to switch face
+                let flippedCount = 0;
+                Array.from({ length: 6 }, (_, i) => {
+                    Animated.timing(gambleCardFlipScaleX[i], { toValue: 0, duration: 140, easing: Easing.in(Easing.ease), useNativeDriver: true })
+                    .start(() => {
+                        flippedCount++;
+                        if (flippedCount === 6) setGambleInitiallyFaceUp(false);
+                        Animated.timing(gambleCardFlipScaleX[i], { toValue: 1, duration: 140, easing: Easing.out(Easing.ease), useNativeDriver: true }).start();
+                    });
+                });
+                void flipDownAnims; // silence unused warning
+
+                // After flip-down completes, start super-fast shuffle
+                setTimeout(() => {
+                    setGamblePhase('shuffling');
+
+                    // 16 rapid permutations — impossible to track
+                    const perms: number[][] = [];
+                    let cur = [0, 1, 2, 3, 4, 5];
+                    for (let s = 0; s < 16; s++) {
+                        const next = [...cur];
+                        for (let i = 5; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [next[i], next[j]] = [next[j], next[i]];
+                        }
+                        perms.push(next);
+                        cur = next;
+                    }
+
+                    const stepAnims = perms.map((perm, si) => {
+                        const dur = si < 8 ? 55 : si < 13 ? 80 : 130;
+                        return Animated.parallel([
+                            ...Array.from({ length: 6 }, (_, ci) =>
+                                Animated.timing(gambleCardX[ci], { toValue: CARD_SLOT_POSITIONS[perm[ci]].x, duration: dur, easing: Easing.inOut(Easing.ease), useNativeDriver: true })
+                            ),
+                            ...Array.from({ length: 6 }, (_, ci) =>
+                                Animated.timing(gambleCardY[ci], { toValue: CARD_SLOT_POSITIONS[perm[ci]].y, duration: dur, easing: Easing.inOut(Easing.ease), useNativeDriver: true })
+                            ),
+                        ]);
+                    });
+
+                    Animated.sequence(stepAnims).start(() => {
+                        setGamblePhase('choosing');
+                    });
+                }, 350);
+            }, 1200);
+        });
+    }, [inventory.item_gamble, gambleVisible, gameState.exploded, gameState.safetyProb, gambleCardX, gambleCardY, gambleCardOpacity, gambleCardScale, gambleCardFlipScaleX, triggerExplosion, showGambleMaxToast]);
+
+    const handleCardPick = useCallback((cardIdx: number) => {
+        if (gamblePhase !== 'choosing') return;
+
+        setGamblePhase('revealing'); // lock immediately — prevents double-tap applying effect twice
+        setGambleUserPickIdx(cardIdx);
+
+        // Dim all others instantly, scale up picked
+        Animated.parallel([
+            ...Array.from({ length: 6 }, (_, i) =>
+                Animated.timing(gambleCardOpacity[i], { toValue: i === cardIdx ? 1 : 0.12, duration: 250, useNativeDriver: true })
+            ),
+            ...Array.from({ length: 6 }, (_, i) =>
+                Animated.spring(gambleCardScale[i], { toValue: i === cardIdx ? 1.18 : 0.88, tension: 150, friction: 7, useNativeDriver: true })
+            ),
+        ]).start();
+
+        // Flip picked card to reveal result
+        setTimeout(() => {
+            Animated.timing(gambleCardFlipScaleX[cardIdx], {
+                toValue: 0, duration: 180, easing: Easing.in(Easing.ease), useNativeDriver: true,
+            }).start(() => {
+                setGambleFlipped(true);
+                Animated.timing(gambleCardFlipScaleX[cardIdx], {
+                    toValue: 1, duration: 180, easing: Easing.out(Easing.ease), useNativeDriver: true,
+                }).start(() => {
+                    setGamblePhase('done');
+                    setTimeout(() => {
+                        const result = GAMBLE_CARDS[gambleResultIdx];
+                        setGambleVisible(false);
+                        setGambleFlipped(false);
+                        setGambleResultIdx(-1);
+                        setGambleUserPickIdx(-1);
+                        setGambleInitiallyFaceUp(true);
+                        setGamblePhase('dealing');
+                        if (result.effect === 'bomb') {
+                            triggerExplosion();
+                            setGameState(prev => ({ ...prev, count: 0, exploded: true }));
+                        } else {
+                            setGameState(prev => ({
+                                ...prev,
+                                safetyProb: Math.max(0, Math.min(100, prev.safetyProb + (result.effect as number))),
+                            }));
+                        }
+                    }, 2500);
+                });
+            });
+        }, 200);
+    }, [gamblePhase, gambleResultIdx, gambleCardOpacity, gambleCardScale, gambleCardFlipScaleX, triggerExplosion]);
+
+    const handleCancelDare = useCallback(() => {
+        if (dareBarIntervalRef.current) { clearInterval(dareBarIntervalRef.current); dareBarIntervalRef.current = null; }
+        if (dareMultiIntervalRef.current) { clearInterval(dareMultiIntervalRef.current); dareMultiIntervalRef.current = null; }
+        setDareVisible(false);
+        setDarePhase('spinning');
+    }, []);
+
+    const handleDare = useCallback(() => {
+        if (inventory.item_dare <= 0 || dareVisible || gameState.exploded) return;
+        // Consume item immediately — lost whether you accept or cancel
+        const newCount = inventory.item_dare - 1;
+        setInventory(prev => ({ ...prev, item_dare: newCount }));
+        supabase.auth.getUser().then(({ data: { user } }) => {
+            if (user) supabase.from('profiles').update({ item_dare: newCount }).eq('id', user.id).then();
+        });
+        setDareVisible(true);
+        setDarePhase('spinning');
+        setDareBarDisplay(0);
+        setDareMultiDisplay(1);
+        dareBarCurrentRef.current = 0;
+        dareMultiCurrentRef.current = 1;
+        dareBarDirectionRef.current = 1;
+
+        dareBarIntervalRef.current = setInterval(() => {
+            setDareBarDisplay(prev => {
+                let next = prev + 5 * dareBarDirectionRef.current;
+                if (next >= 100) { next = 100; dareBarDirectionRef.current = -1; }
+                if (next <= 0) { next = 0; dareBarDirectionRef.current = 1; }
+                dareBarCurrentRef.current = next;
+                return next;
+            });
+        }, 12);
+
+        dareMultiIntervalRef.current = setInterval(() => {
+            const val = Math.ceil(Math.random() * 6);
+            dareMultiCurrentRef.current = val;
+            setDareMultiDisplay(val);
+        }, 80);
+    }, [inventory.item_dare, dareVisible, gameState.exploded]);
+
+    const handleDareTap = useCallback(() => {
+        if (darePhase !== 'spinning') return;
+        setDarePhase('slowing');
+        if (dareBarIntervalRef.current) { clearInterval(dareBarIntervalRef.current); dareBarIntervalRef.current = null; }
+        if (dareMultiIntervalRef.current) { clearInterval(dareMultiIntervalRef.current); dareMultiIntervalRef.current = null; }
+
+        const barTarget = Math.floor(Math.random() * 101);
+        const multiTarget = Math.ceil(Math.random() * 6);
+        let barDone = false;
+        let multiDone = false;
+
+        const checkDone = () => {
+            if (barDone && multiDone) {
+                setDareBarLocked(barTarget);
+                setDareMultiLocked(multiTarget);
+                setDarePhase('offer');
+            }
+        };
+
+        // Bar deceleration — bounces off wall if target is behind current direction
+        const barStart = dareBarCurrentRef.current;
+        const barDir = dareBarDirectionRef.current;
+        const needsBounce = (barDir > 0 && barTarget < barStart) || (barDir < 0 && barTarget > barStart);
+        const wall = barDir > 0 ? 100 : 0;
+
+        const makeEaseOut = (from: number, to: number, steps: number, startDelay: number, endDelay: number) => {
+            const positions = Array.from({ length: steps }, (_, i) => {
+                const t = (i + 1) / steps;
+                return Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+            });
+            const delays = Array.from({ length: steps }, (_, i) =>
+                Math.round(startDelay + (endDelay - startDelay) * Math.pow(i / Math.max(1, steps - 1), 2))
+            );
+            return { positions, delays };
+        };
+
+        let allPositions: number[];
+        let allDelays: number[];
+
+        if (needsBounce) {
+            // Phase 1: continue to wall (fast linear)
+            const distToWall = Math.abs(wall - barStart);
+            const p1Steps = Math.max(2, Math.ceil(distToWall / 5));
+            const p1 = Array.from({ length: p1Steps }, (_, i) =>
+                Math.round(barStart + (wall - barStart) * (i + 1) / p1Steps)
+            );
+            const p1Delays = Array.from({ length: p1Steps }, () => 13);
+            // Phase 2: ease-out from wall to target
+            const { positions: p2, delays: p2Delays } = makeEaseOut(wall, barTarget, 16, 14, 220);
+            allPositions = [...p1, ...p2];
+            allDelays = [...p1Delays, ...p2Delays];
+        } else {
+            const { positions, delays } = makeEaseOut(barStart, barTarget, 16, 14, 220);
+            allPositions = positions;
+            allDelays = delays;
+        }
+
+        let barStep = 0;
+        const doBarStep = () => {
+            const pos = allPositions[barStep];
+            setDareBarDisplay(pos);
+            dareBarCurrentRef.current = pos;
+            barStep++;
+            if (barStep >= allPositions.length) { barDone = true; checkDone(); return; }
+            setTimeout(doBarStep, allDelays[barStep]);
+        };
+        doBarStep();
+
+        // Multiplier deceleration
+        let multiCurrent = dareMultiCurrentRef.current;
+        const multiDelays = [80, 110, 150, 200, 260, 330];
+        let multiIdx = 0;
+        const doMultiStep = () => {
+            if (multiCurrent === multiTarget) { multiDone = true; checkDone(); return; }
+            const clockwise = ((multiTarget - multiCurrent + 6) % 6) <= 3;
+            multiCurrent = clockwise ? (multiCurrent % 6) + 1 : ((multiCurrent - 2 + 6) % 6) + 1;
+            setDareMultiDisplay(multiCurrent);
+            setTimeout(doMultiStep, multiDelays[multiIdx++] ?? multiDelays[multiDelays.length - 1]);
+        };
+        doMultiStep();
+    }, [darePhase]);
+
+    const handleAcceptDare = useCallback(() => {
+        const safetyPct = dareBarLocked;
+        const presses = dareMultiLocked;
+
+        // Set up dare: one press at safetyPct, surviving gives +presses to count
+        dareBarFinalRef.current = safetyPct;
+        dareMultiFinalRef.current = presses;
+        dareActiveRef.current = true;
+        setDareActive(true);
+
+        setDareVisible(false);
+        setDarePhase('spinning');
+    }, [dareBarLocked, dareMultiLocked]);
 
     const handleUseLife = useCallback(async () => {
         if (inventory.item_lives > 0) {
-            // Deduct life locally, but refill shields and freezes to their max purchased level
+            // Deduct life locally, refill freezes, gambles and dare to their max purchased level
             const newLives = inventory.item_lives - 1;
-            const newShields = inventory.max_item_shields;
             const newFreezes = inventory.max_item_freezes;
+            const newGamble = inventory.max_item_gamble;
+            const newDare = inventory.max_item_dare;
 
             setInventory(prev => ({
                 ...prev,
                 item_lives: newLives,
-                item_shields: newShields,
-                item_freezes: newFreezes
+                item_freezes: newFreezes,
+                item_gamble: newGamble,
+                item_dare: newDare,
             }));
+
+            // Reset dare state
+            dareActiveRef.current = false;
+            setDareActive(false);
 
             // Sync with DB
             const newSafety = 100 + inventory.upgrade_luck_start * 6;
@@ -949,8 +1284,9 @@ export default function GameScreen() {
                 if (user) {
                     supabase.from('profiles').update({
                         item_lives: newLives,
-                        item_shields: newShields,
                         item_freezes: newFreezes,
+                        item_gamble: newGamble,
+                        item_dare: newDare,
                         is_exploded: false,
                         current_presses: 0,
                         current_safety: newSafety,
@@ -1015,7 +1351,7 @@ export default function GameScreen() {
             setGameState({ count: 0, safetyProb: 100 + inventory.upgrade_luck_start * 6, exploded: false });
             pressAnim.setValue(0);
         }
-    }, [inventory.item_lives, inventory.max_item_shields, inventory.max_item_freezes, inventory.upgrade_luck_start, pressAnim]);
+    }, [inventory.item_lives, inventory.max_item_freezes, inventory.max_item_gamble, inventory.max_item_dare, inventory.upgrade_luck_start, pressAnim]);
 
     const resetRewardedAd = useCallback(() => {
         rewardedAdUnsubsRef.current.forEach((unsubscribe) => {
@@ -1062,6 +1398,37 @@ export default function GameScreen() {
             resetRewardedAd();
         };
     }, [preloadRewardedAd, resetRewardedAd]);
+
+    // Dare flame loop effect
+    useEffect(() => {
+        if (dareActive) {
+            flameLoops.current.forEach(l => l.stop());
+            flameLoops.current = flameAnims.map((anim, i) => {
+                anim.setValue(0);
+                const loop = Animated.loop(
+                    Animated.sequence([
+                        Animated.timing(anim, {
+                            toValue: 1,
+                            duration: 500 + i * 60,
+                            easing: Easing.out(Easing.ease),
+                            useNativeDriver: true,
+                        }),
+                        Animated.timing(anim, {
+                            toValue: 0,
+                            duration: 0,
+                            useNativeDriver: true,
+                        }),
+                    ])
+                );
+                setTimeout(() => loop.start(), i * 50);
+                return loop;
+            });
+        } else {
+            flameLoops.current.forEach(l => l.stop());
+            flameAnims.forEach(a => a.setValue(0));
+        }
+        return () => { flameLoops.current.forEach(l => l.stop()); };
+    }, [dareActive, flameAnims]);
 
     const handleWatchAd = useCallback(async () => {
         const now = Date.now();
@@ -1157,7 +1524,25 @@ export default function GameScreen() {
             duration: 80,
             useNativeDriver: true,
         }).start();
-    }, [pressAnim]);
+
+        // Pre-calculate explosion outcome so shield dome can appear immediately
+        if (!gameState.exploded && freezeActiveClicks === 0) {
+            const safetyToUse = dareActiveRef.current ? dareBarFinalRef.current : gameState.safetyProb;
+            const risk = 100 - safetyToUse;
+            const willExplode = Math.random() < risk / 100;
+            const shieldSaves = willExplode && Math.random() < inventory.upgrade_shield * 0.1;
+            pendingWillExplode.current = willExplode;
+            pendingShieldSave.current = shieldSaves;
+
+            if (shieldSaves) {
+                shieldBreakAnim.setValue(0);
+                setIsDomeVisible(true);
+            }
+        } else {
+            pendingWillExplode.current = false;
+            pendingShieldSave.current = false;
+        }
+    }, [pressAnim, gameState, freezeActiveClicks, inventory.upgrade_shield, shieldBreakAnim]);
 
     const handlePressOut = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1166,7 +1551,51 @@ export default function GameScreen() {
             duration: 120,
             useNativeDriver: true,
         }).start();
-    }, [pressAnim]);
+
+        // If shield saved this press, shatter the dome on release
+        if (pendingShieldSave.current) {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 80);
+
+            shakeAnim.setValue(0);
+            Animated.sequence([
+                Animated.timing(shakeAnim, { toValue: 0.5, duration: 30, useNativeDriver: true }),
+                Animated.timing(shakeAnim, { toValue: -0.5, duration: 30, useNativeDriver: true }),
+                Animated.timing(shakeAnim, { toValue: 0.3, duration: 25, useNativeDriver: true }),
+                Animated.timing(shakeAnim, { toValue: -0.2, duration: 25, useNativeDriver: true }),
+                Animated.timing(shakeAnim, { toValue: 0, duration: 20, useNativeDriver: true }),
+            ]).start();
+
+            Animated.sequence([
+                Animated.timing(shieldAnim, { toValue: 1, duration: 150, useNativeDriver: false }),
+                Animated.timing(shieldAnim, { toValue: 0, duration: 400, useNativeDriver: false })
+            ]).start();
+
+            setShowShieldText(true);
+            shieldTextAnim.setValue(0);
+            Animated.sequence([
+                Animated.timing(shieldTextAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
+                Animated.timing(shieldTextAnim, { toValue: 2, duration: 500, useNativeDriver: true })
+            ]).start(() => setShowShieldText(false));
+
+            setIsShieldBreaking(true);
+            setIsShatterActive(true);
+            shardAnims.forEach(anim => anim.setValue(0));
+            Animated.stagger(15, shardAnims.map(anim =>
+                Animated.timing(anim, { toValue: 1, duration: 700 + Math.random() * 500, useNativeDriver: true })
+            )).start(() => setIsShatterActive(false));
+
+            Animated.sequence([
+                Animated.timing(shieldBreakAnim, { toValue: 0.5, duration: 40, useNativeDriver: true }),
+                Animated.timing(shieldBreakAnim, { toValue: 0.2, duration: 40, useNativeDriver: true }),
+                Animated.timing(shieldBreakAnim, { toValue: 1, duration: 40, useNativeDriver: true }),
+                Animated.timing(shieldBreakAnim, { toValue: 2, duration: 350, useNativeDriver: true })
+            ]).start(() => {
+                setIsDomeVisible(false);
+                setIsShieldBreaking(false);
+            });
+        }
+    }, [pressAnim, shakeAnim, shieldAnim, shieldTextAnim, shardAnims, shieldBreakAnim]);
 
     // Interpolate: when pressed, cap moves down 6px
     const capTranslateY = pressAnim.interpolate({
@@ -1862,6 +2291,38 @@ export default function GameScreen() {
                                     <Feather name="battery-charging" size={24} color={inventory.upgrade_safety_retention > 0 ? '#50E3C2' : '#E0E0E0'} />
                                     <Text style={styles.upgradeText}>{inventory.upgrade_safety_retention * 6}%</Text>
                                 </View>
+                                <View style={styles.upgradeItem}>
+                                    <Animated.View style={{
+                                        transform: [{
+                                            scale: shieldAnim.interpolate({
+                                                inputRange: [0, 0.5, 1],
+                                                outputRange: [1, 1.5, 1],
+                                            })
+                                        }]
+                                    }}>
+                                        <Feather
+                                            name="shield"
+                                            size={24}
+                                            color={inventory.upgrade_shield > 0 ? '#4A90E2' : '#E0E0E0'}
+                                            style={{}}
+                                        />
+                                        <Animated.View
+                                            style={[
+                                                StyleSheet.absoluteFillObject,
+                                                {
+                                                    backgroundColor: '#4A90E2',
+                                                    opacity: shieldAnim.interpolate({
+                                                        inputRange: [0, 1],
+                                                        outputRange: [0, 0.5],
+                                                    }),
+                                                    borderRadius: 12,
+                                                    transform: [{ scale: 1.5 }]
+                                                }
+                                            ]}
+                                        />
+                                    </Animated.View>
+                                    <Text style={styles.upgradeText}>{inventory.upgrade_shield * 10}%</Text>
+                                </View>
                             </View>
 
                             <View style={styles.buttonShadow}>
@@ -1876,6 +2337,17 @@ export default function GameScreen() {
                                                 freezeActiveClicks > 0 && !gameState.exploded && {
                                                     backgroundColor: '#00E5FF',
                                                     shadowColor: '#00E5FF',
+                                                },
+                                                // Dare active: pitch black with red glow
+                                                dareActive && freezeActiveClicks === 0 && {
+                                                    backgroundColor: '#0d0d0d',
+                                                    borderTopColor: '#FF4500',
+                                                    borderLeftColor: '#CC2200',
+                                                    borderRightColor: '#CC2200',
+                                                    borderBottomColor: '#880000',
+                                                    shadowColor: '#FF4500',
+                                                    shadowOpacity: 0.9,
+                                                    shadowRadius: 14,
                                                 },
                                                 !gameState.exploded && {
                                                     transform: [{ translateY: capTranslateY }],
@@ -1896,10 +2368,10 @@ export default function GameScreen() {
                                                 <Text style={[
                                                     styles.buttonText,
                                                     gameState.exploded && styles.buttonTextBroken,
-                                                    // Ensure text stays white even though the button is blue
-                                                    freezeActiveClicks > 0 && !gameState.exploded && { color: '#FFFFFF' }
+                                                    freezeActiveClicks > 0 && !gameState.exploded && { color: '#FFFFFF' },
+                                                    dareActive && freezeActiveClicks === 0 && !gameState.exploded && { color: '#FF4500', fontSize: 28, letterSpacing: 2 },
                                                 ]}>
-                                                    {gameState.exploded ? 'BOOM' : (freezeActiveClicks > 0 ? 'FROZEN' : 'PRESS')}
+                                                    {gameState.exploded ? 'BOOM' : (freezeActiveClicks > 0 ? 'FROZEN' : (dareActive ? `x${dareMultiFinalRef.current}` : 'PRESS'))}
                                                 </Text>
                                             </TouchableOpacity>
                                             {/* Purple flash overlay on button during Critical Hit */}
@@ -1944,7 +2416,7 @@ export default function GameScreen() {
                                         )}
 
                                         {/* Original Shield Effect: Geometric Energy Field & Shards */}
-                                        {(inventory.item_shields > 0 || isShieldBreaking) && !gameState.exploded && (
+                                        {isDomeVisible && !gameState.exploded && (
                                             <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
 
                                                 {/* The intact energy field (fades out when breaking UNLESS they have backup shields) */}
@@ -1956,8 +2428,8 @@ export default function GameScreen() {
                                                         borderColor: '#00E5FF',
                                                         backgroundColor: 'rgba(0, 229, 255, 0.15)',
                                                         opacity: isShieldBreaking ? shieldBreakAnim.interpolate({
-                                                            inputRange: [0, 1, 2],
-                                                            outputRange: [0.6, inventory.item_shields > 0 ? 0.6 : 0, inventory.item_shields > 0 ? 0.6 : 0]
+                                                            inputRange: [0, 0.3, 2],
+                                                            outputRange: [0.6, 0.9, 0]
                                                         }) : 0.6,
                                                         transform: [
                                                             { scale: 1.65 } // Even larger to cover everything
@@ -2034,51 +2506,73 @@ export default function GameScreen() {
                                     </Animated.View>
                                     <Text style={styles.upgradeText}>{inventory.item_lives}</Text>
                                 </View>
-                                <View style={styles.upgradeItem}>
-                                    <Animated.View style={{
-                                        transform: [{
-                                            scale: shieldAnim.interpolate({
-                                                inputRange: [0, 0.5, 1],
-                                                outputRange: [1, 1.5, 1],
-                                            })
-                                        }]
-                                    }}>
-                                        <Feather
-                                            name="shield"
-                                            size={24}
-                                            color={inventory.item_shields > 0 ? '#4A90E2' : '#E0E0E0'}
-                                            style={{}}
-                                        />
-                                        <Animated.View
-                                            style={[
-                                                StyleSheet.absoluteFillObject,
-                                                {
-                                                    backgroundColor: '#4A90E2',
-                                                    opacity: shieldAnim.interpolate({
-                                                        inputRange: [0, 1],
-                                                        outputRange: [0, 0.5],
-                                                    }),
-                                                    borderRadius: 12,
-                                                    transform: [{ scale: 1.5 }]
-                                                }
-                                            ]}
-                                        />
-                                    </Animated.View>
-                                    <Text style={styles.upgradeText}>{inventory.item_shields}</Text>
-                                </View>
                                 <TouchableOpacity
                                     activeOpacity={0.7}
                                     style={styles.upgradeItem}
                                     onPress={handleUseFreeze}
-                                    disabled={inventory.item_freezes <= 0 || freezeActiveClicks > 0 || gameState.exploded}
+                                    disabled={inventory.item_freezes <= 0 || freezeActiveClicks > 0 || gameState.exploded || dareActive}
                                 >
                                     <View>
                                         <Feather name="cloud-snow" size={24} color={freezeActiveClicks > 0 ? '#00E5FF' : (inventory.item_freezes > 0 ? '#9B9B9B' : '#E0E0E0')} />
                                     </View>
                                     <Text style={[styles.upgradeText, freezeActiveClicks > 0 && { color: '#00E5FF' }]}>{inventory.item_freezes}</Text>
                                 </TouchableOpacity>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={styles.upgradeItem}
+                                    onPress={handleGamble}
+                                    disabled={inventory.item_gamble <= 0 || gambleVisible || gameState.exploded || dareActive}
+                                >
+                                    <Feather name="layers" size={24} color={inventory.item_gamble > 0 ? '#FF6B9D' : '#E0E0E0'} />
+                                    <Text style={styles.upgradeText}>{inventory.item_gamble}</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={styles.upgradeItem}
+                                    onPress={handleDare}
+                                    disabled={inventory.item_dare <= 0 || dareVisible || gameState.exploded || dareActive}
+                                >
+                                    <Feather name="activity" size={24} color={inventory.item_dare > 0 && !dareActive ? '#FF4500' : '#E0E0E0'} />
+                                    <Text style={styles.upgradeText}>{inventory.item_dare}</Text>
+                                </TouchableOpacity>
                             </View>
                         </View>
+
+                        {/* Dare flame particles */}
+                        {dareActive && flameAnims.map((anim, i) => {
+                            const angle = (flameAngles[i] * Math.PI) / 180;
+                            const radius = BUTTON_SIZE * 0.39;
+                            const startX = Math.cos(angle) * radius;
+                            const startY = Math.sin(angle) * radius;
+                            const flameColor = i % 3 === 0 ? '#FF4500' : i % 3 === 1 ? '#FF1A00' : '#FF8C00';
+                            const flameH = 18 + (i % 3) * 7;
+                            const flameW = 4 + (i % 2) * 2;
+                            return (
+                                <Animated.View
+                                    key={`dare-flame-${i}`}
+                                    pointerEvents="none"
+                                    style={{
+                                        position: 'absolute',
+                                        top: '50%',
+                                        left: '50%',
+                                        width: flameW,
+                                        height: flameH,
+                                        borderRadius: flameW,
+                                        backgroundColor: flameColor,
+                                        opacity: anim.interpolate({ inputRange: [0, 0.2, 0.7, 1], outputRange: [0, 0.95, 0.6, 0] }),
+                                        transform: [
+                                            { translateX: startX - flameW / 2 },
+                                            { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [startY - flameH / 2, startY - flameH / 2 - 60] }) },
+                                            { scaleX: anim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.7, 0.2] }) },
+                                        ],
+                                        shadowColor: flameColor,
+                                        shadowOpacity: 0.9,
+                                        shadowRadius: 5,
+                                        shadowOffset: { width: 0, height: 0 },
+                                    }}
+                                />
+                            );
+                        })}
 
                         {/* Sparkle particles */}
                         {sparkleAnims.map((anim, i) => {
@@ -2086,7 +2580,7 @@ export default function GameScreen() {
 
                             // Start further out (startDistance) so they spawn right at the edge of the button
                             const startDistance = 75;
-                            const endDistance = 140 + Math.random() * 30; // Push them further out too
+                            const endDistance = useDareSparkles ? 250 + i * 15 : 140 + Math.random() * 30;
 
                             const startX = Math.cos(angle) * startDistance;
                             const startY = Math.sin(angle) * startDistance;
@@ -2098,7 +2592,8 @@ export default function GameScreen() {
                                     key={i}
                                     style={[
                                         styles.sparkle,
-                                        useStarSparkles && { color: '#F5A623', textShadowColor: 'rgba(245, 166, 35, 0.8)' },
+                                        useDareSparkles && { color: FIRE_COLORS[i], textShadowColor: FIRE_COLORS[i], textShadowRadius: 8, fontSize: 18 },
+                                        !useDareSparkles && useStarSparkles && { color: '#F5A623', textShadowColor: 'rgba(245, 166, 35, 0.8)' },
                                         {
                                             opacity: anim.interpolate({
                                                 inputRange: [0, 0.2, 0.7, 1],
@@ -2133,7 +2628,33 @@ export default function GameScreen() {
                                         },
                                     ]}
                                 >
-                                    {useStarSparkles ? STAR_SYMBOLS[i] : SPARKLE_SYMBOLS[i]}
+                                    {useDareSparkles ? FIRE_SYMBOLS[i] : useStarSparkles ? STAR_SYMBOLS[i] : SPARKLE_SYMBOLS[i]}
+                                </Animated.Text>
+                            );
+                        })}
+
+                        {/* Extra fire particles (dare only) */}
+                        {useDareSparkles && fireExtraAnims.map((anim, i) => {
+                            const angle = fireExtraAngles[i] * (Math.PI / 180);
+                            const startDistance = 80;
+                            const endDistance = 260 + (i % 4) * 40;
+                            return (
+                                <Animated.Text
+                                    key={`fire-${i}`}
+                                    style={[
+                                        styles.sparkle,
+                                        { color: FIRE_COLORS[i % FIRE_COLORS.length], textShadowColor: FIRE_COLORS[i % FIRE_COLORS.length], textShadowRadius: 10, fontSize: 18 },
+                                        {
+                                            opacity: anim.interpolate({ inputRange: [0, 0.15, 0.6, 1], outputRange: [0, 1, 0.9, 0] }),
+                                            transform: [
+                                                { translateX: anim.interpolate({ inputRange: [0, 1], outputRange: [Math.cos(angle) * startDistance, Math.cos(angle) * endDistance] }) },
+                                                { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [Math.sin(angle) * startDistance, Math.sin(angle) * endDistance] }) },
+                                                { scale: anim.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 2, 0.3] }) },
+                                            ],
+                                        },
+                                    ]}
+                                >
+                                    {FIRE_SYMBOLS[i % FIRE_SYMBOLS.length]}
                                 </Animated.Text>
                             );
                         })}
@@ -2200,7 +2721,7 @@ export default function GameScreen() {
                         })}
 
                         {/* Shattering Glass Shards (Mimicking sparkles physics) */}
-                        {isShieldBreaking && shardAnims.map((anim, i) => {
+                        {isShatterActive && shardAnims.map((anim, i) => {
                             const angle = shardAngles[i] * (Math.PI / 180);
 
                             // Start further out to appear right at the button's edge
@@ -2464,9 +2985,10 @@ export default function GameScreen() {
                                     ]
                                 })
                             },
-                            freezeActiveClicks > 0 && { color: '#00E5FF' }
+                            freezeActiveClicks > 0 && { color: '#00E5FF' },
+                            dareActive && freezeActiveClicks === 0 && { color: '#FF2200', fontWeight: '800', textShadowColor: 'rgba(255, 34, 0, 0.6)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
                         ]}>
-                            SAFETY: {freezeActiveClicks > 0 ? 'FROZEN' : `${gameState.safetyProb}%`}
+                            SAFETY: {freezeActiveClicks > 0 ? 'FROZEN' : (dareActive ? `${dareBarFinalRef.current}%` : `${gameState.safetyProb}%`)}
                         </Animated.Text>
                     ) : (
                         inventory.item_lives > 0 ? (
@@ -2489,6 +3011,157 @@ export default function GameScreen() {
                     )}
                 </View>
             </View >
+
+
+
+            {/* Safety-at-max toast */}
+            <Animated.View pointerEvents="none" style={{
+                position: 'absolute', alignSelf: 'center', bottom: '25%',
+                opacity: gambleMaxToastAnim,
+                transform: [{ translateY: gambleMaxToastAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+                backgroundColor: 'rgba(18,18,18,0.94)',
+                paddingHorizontal: 22, paddingVertical: 11,
+                borderRadius: 24,
+                borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+                zIndex: 9999,
+            }}>
+                <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>SAFETY AT MAX</Text>
+            </Animated.View>
+
+            {/* Gamble Card Draw Modal */}
+            <Modal visible={gambleVisible} transparent animationType="fade">
+                <View style={styles.gambleOverlay}>
+                    <Text style={styles.gambleTitle}>CARD DRAW</Text>
+                    <Text style={styles.gambleSubtitle}>
+                        {gamblePhase === 'dealing'   ? 'Dealing cards...'  :
+                         gamblePhase === 'flipping'  ? 'Flipping...'       :
+                         gamblePhase === 'shuffling' ? 'Shuffling...'      :
+                         gamblePhase === 'choosing'  ? 'Pick a card!'      : ''}
+                    </Text>
+
+                    {/* Card area — 310×280, cards absolutely positioned from center */}
+                    <View style={styles.gambleCardArea}>
+                        {Array.from({ length: 6 }, (_, i) => {
+                            // Show face-up during initial deal, or when this is the picked card and flip is done
+                            const showFront = gambleInitiallyFaceUp || (gambleFlipped && i === gambleUserPickIdx);
+                            // The revealed card always shows the pre-determined result
+                            const displayCard = (gambleFlipped && i === gambleUserPickIdx)
+                                ? GAMBLE_CARDS[gambleResultIdx]
+                                : GAMBLE_CARDS[i];
+                            const isChoosing = gamblePhase === 'choosing';
+                            return (
+                                <Animated.View
+                                    key={i}
+                                    style={{
+                                        position: 'absolute',
+                                        top: 140,
+                                        left: 155,
+                                        width: CARD_W,
+                                        height: CARD_H,
+                                        marginTop: -(CARD_H / 2),
+                                        marginLeft: -(CARD_W / 2),
+                                        transform: [
+                                            { translateX: gambleCardX[i] },
+                                            { translateY: gambleCardY[i] },
+                                            { scale: gambleCardScale[i] },
+                                            { scaleX: gambleCardFlipScaleX[i] },
+                                        ],
+                                        opacity: gambleCardOpacity[i],
+                                    }}
+                                >
+                                    <TouchableOpacity
+                                        activeOpacity={isChoosing ? 0.7 : 1}
+                                        onPress={isChoosing ? () => handleCardPick(i) : undefined}
+                                        style={{ flex: 1 }}
+                                    >
+                                        {!showFront ? (
+                                            <View style={[styles.gambleCardBack, isChoosing && { borderColor: '#aaaaaa' }]}>
+                                                <View style={styles.gambleCardBackInner}>
+                                                    <Feather name="circle" size={18} color="#E53935" />
+                                                </View>
+                                                <Text style={styles.gambleCardBackCornerTL}>LB</Text>
+                                                <Text style={styles.gambleCardBackCornerBR}>LB</Text>
+                                            </View>
+                                        ) : (
+                                            <View style={[styles.gambleCardFront, { borderColor: displayCard.accent, shadowColor: displayCard.accent }]}>
+                                                <Feather name={displayCard.iconName} size={28} color={displayCard.accent} />
+                                                <Text style={[styles.gambleCardFrontLabel, { color: displayCard.accent }]}>{displayCard.label}</Text>
+                                                <Text style={styles.gambleCardFrontSub}>{displayCard.sub}</Text>
+                                            </View>
+                                        )}
+                                    </TouchableOpacity>
+                                </Animated.View>
+                            );
+                        })}
+                    </View>
+
+                    {/* Result banner */}
+                    {gamblePhase === 'done' && gambleResultIdx >= 0 && (
+                        <View style={[styles.gambleResultBanner, { borderColor: GAMBLE_CARDS[gambleResultIdx].accent }]}>
+                            <Text style={[styles.gambleResultText, { color: GAMBLE_CARDS[gambleResultIdx].accent }]}>
+                                {GAMBLE_CARDS[gambleResultIdx].effect === 'bomb'
+                                    ? 'EXPLOSION!'
+                                    : `${GAMBLE_CARDS[gambleResultIdx].label} to your safety!`}
+                            </Text>
+                        </View>
+                    )}
+                </View>
+            </Modal>
+
+            {/* Dare Modal */}
+            <Modal visible={dareVisible} transparent animationType="fade">
+                <TouchableOpacity
+                    activeOpacity={1}
+                    style={styles.gambleOverlay}
+                    onPress={darePhase === 'spinning' ? handleDareTap : undefined}
+                >
+                    <Text style={styles.gambleTitle}>DARE</Text>
+
+                    {/* ALL PHASES — same layout, buttons appear when stopped */}
+                    <View style={{ width: '100%', alignItems: 'center', paddingHorizontal: 24 }}>
+                        {/* Safety bar */}
+                        <Text style={{ color: '#888', fontFamily: 'monospace', fontSize: 10, letterSpacing: 2, marginBottom: 8 }}>SAFETY</Text>
+                        <Text style={{ color: '#FF4500', fontFamily: 'monospace', fontSize: 44, fontWeight: '900', marginBottom: 10 }}>
+                            {darePhase === 'offer' ? dareBarLocked : dareBarDisplay}%
+                        </Text>
+                        <View style={{ width: '100%', height: 8, backgroundColor: '#2a2a2a', borderRadius: 4, marginBottom: 28, overflow: 'hidden' }}>
+                            <View style={{ width: `${darePhase === 'offer' ? dareBarLocked : dareBarDisplay}%`, height: '100%', backgroundColor: '#FF4500', borderRadius: 4 }} />
+                        </View>
+
+                        {/* Multiplier */}
+                        <Text style={{ color: '#888', fontFamily: 'monospace', fontSize: 10, letterSpacing: 2, marginBottom: 8 }}>MULTIPLIER</Text>
+                        <Text style={{ color: '#FF4500', fontFamily: 'monospace', fontSize: 64, fontWeight: '900', marginBottom: 32 }}>
+                            x{darePhase === 'offer' ? dareMultiLocked : dareMultiDisplay}
+                        </Text>
+
+                        {/* Fixed-height bottom area — prevents layout shift when buttons appear */}
+                        <View style={{ height: 52, width: '100%', alignItems: 'center', justifyContent: 'center' }}>
+                            {darePhase === 'spinning' && (
+                                <Text style={{ color: '#555', fontFamily: 'monospace', fontSize: 11, letterSpacing: 3 }}>TAP ANYWHERE TO STOP</Text>
+                            )}
+                            {darePhase === 'slowing' && (
+                                <Text style={{ color: '#333', fontFamily: 'monospace', fontSize: 11, letterSpacing: 3 }}>STOPPING...</Text>
+                            )}
+                            {darePhase === 'offer' && (
+                                <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
+                                    <TouchableOpacity
+                                        onPress={handleAcceptDare}
+                                        style={{ flex: 1, backgroundColor: '#FF4500', paddingVertical: 14, borderRadius: 8, alignItems: 'center' }}
+                                    >
+                                        <Text style={{ color: '#fff', fontFamily: 'monospace', fontWeight: '800', fontSize: 15 }}>ACCEPT</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={handleCancelDare}
+                                        style={{ flex: 1, backgroundColor: 'transparent', paddingVertical: 14, borderRadius: 8, alignItems: 'center', borderWidth: 1.5, borderColor: '#555' }}
+                                    >
+                                        <Text style={{ color: '#555', fontFamily: 'monospace', fontWeight: '800', fontSize: 15 }}>CANCEL</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                </TouchableOpacity>
+            </Modal>
 
             {/* Step-by-step Tutorial Overlay */}
             <Modal visible={tutorialStep > 0} transparent={true} animationType="fade">
@@ -2719,6 +3392,7 @@ const createStyles = (theme: ReturnType<typeof import('../contexts/ThemeContext'
     upgradeItem: {
         alignItems: 'center',
         justifyContent: 'center',
+        marginVertical: 7,
     },
     upgradeText: {
         fontSize: 10,
@@ -3310,5 +3984,111 @@ const createStyles = (theme: ReturnType<typeof import('../contexts/ThemeContext'
         height: 2,
         backgroundColor: 'rgba(255, 255, 255, 0.2)',
         borderRadius: 1,
+    },
+
+    // ── Gamble Card Draw ──────────────────────────────────────────────
+    gambleOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.88)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    gambleTitle: {
+        color: '#FFFFFF',
+        fontSize: 22,
+        fontWeight: '900',
+        letterSpacing: 4,
+        marginBottom: 4,
+    },
+    gambleSubtitle: {
+        color: '#888',
+        fontSize: 11,
+        fontWeight: '600',
+        letterSpacing: 2,
+        marginBottom: 12,
+        height: 16,
+    },
+    gambleCardArea: {
+        width: 310,
+        height: 280,
+        overflow: 'visible',
+    },
+    gambleCardBack: {
+        width: CARD_W,
+        height: CARD_H,
+        borderRadius: 10,
+        backgroundColor: '#0D1117',
+        borderWidth: 2,
+        borderColor: '#2D3748',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+    },
+    gambleCardBackInner: {
+        width: 38,
+        height: 38,
+        borderRadius: 6,
+        borderWidth: 2,
+        borderColor: '#E53935',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    gambleCardBackCornerTL: {
+        position: 'absolute',
+        top: 6,
+        left: 8,
+        color: '#E53935',
+        fontSize: 8,
+        fontWeight: '900',
+        letterSpacing: 0.5,
+    },
+    gambleCardBackCornerBR: {
+        position: 'absolute',
+        bottom: 6,
+        right: 8,
+        color: '#E53935',
+        fontSize: 8,
+        fontWeight: '900',
+        letterSpacing: 0.5,
+        transform: [{ rotate: '180deg' }],
+    },
+    gambleCardFront: {
+        width: CARD_W,
+        height: CARD_H,
+        borderRadius: 10,
+        backgroundColor: '#0D1117',
+        borderWidth: 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.9,
+        shadowRadius: 14,
+        elevation: 8,
+    },
+    gambleCardFrontLabel: {
+        fontSize: 17,
+        fontWeight: '900',
+        marginTop: 8,
+        letterSpacing: 1,
+    },
+    gambleCardFrontSub: {
+        fontSize: 8,
+        fontWeight: '700',
+        color: '#666',
+        marginTop: 4,
+        letterSpacing: 2,
+    },
+    gambleResultBanner: {
+        marginTop: 24,
+        paddingHorizontal: 28,
+        paddingVertical: 12,
+        borderWidth: 1,
+        borderRadius: 8,
+        alignItems: 'center',
+    },
+    gambleResultText: {
+        fontSize: 15,
+        fontWeight: '900',
+        letterSpacing: 1.5,
     },
 });
