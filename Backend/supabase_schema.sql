@@ -453,6 +453,8 @@ BEGIN
         item_lives = max_item_lives,
         item_shields = max_item_shields,
         item_freezes = max_item_freezes,
+        item_gamble = max_item_gamble,
+        item_dare = max_item_dare,
         is_exploded = false;
 
     -- Generate fresh bots for the new day
