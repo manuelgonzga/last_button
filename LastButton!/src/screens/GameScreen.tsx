@@ -363,20 +363,25 @@ export default function GameScreen() {
         return () => clearTimeout(delayDebounceFn);
     }, [searchQuery]);
 
-    // Countdown to midnight Spain time (23:00 UTC)
+    // Countdown to midnight Spain time (Europe/Madrid, handles DST automatically)
     const [countdown, setCountdown] = useState('');
     const dayResetTriggeredRef = useRef(false);
     useEffect(() => {
         const updateCountdown = () => {
             const now = new Date();
-            const utcH = now.getUTCHours();
-            const utcM = now.getUTCMinutes();
-            const utcS = now.getUTCSeconds();
-            // Seconds since midnight UTC
-            const nowSecs = utcH * 3600 + utcM * 60 + utcS;
-            // Target: 23:00 UTC = 82800 seconds
-            const target = 23 * 3600;
-            let diff = target - nowSecs;
+            // Parse current time in Madrid timezone
+            const madridStr = now.toLocaleString('en-US', {
+                timeZone: 'Europe/Madrid',
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                hour12: false,
+            });
+            const parts = madridStr.split(':');
+            const madridH = parseInt(parts[0]);
+            const madridM = parseInt(parts[1]);
+            const madridS = parseInt(parts[2]);
+            const madridSecs = madridH * 3600 + madridM * 60 + madridS;
+            let diff = 86400 - madridSecs; // seconds until midnight Madrid
+            if (diff >= 86400) diff = 0;
             if (diff <= 0) {
                 // Day just reset — trigger re-fetch from Supabase
                 if (!dayResetTriggeredRef.current) {
